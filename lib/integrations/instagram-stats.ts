@@ -1,18 +1,18 @@
 import { createInstagramContext, getAllUserMedia, getMediaInsights, getUserInfo } from "@/lib/instagram/provider";
 import { getWorkspaceInstagramAccount } from "@/lib/instagram-accounts";
 import { getPublicAccount, MetaApiError } from "@/lib/meta/client";
-import { requireScope, type ServiceContext } from "./auth";
+import { requireScope, type ServiceContext, type ServiceScope } from "./auth";
 import { ApiError } from "./http";
 
-async function connectedAccount(context: ServiceContext) {
-  requireScope(context, "campaigns:read");
+export async function connectedAccount(context: ServiceContext, scope: ServiceScope = "campaigns:read") {
+  requireScope(context, scope);
   const account = await getWorkspaceInstagramAccount(context.workspaceId);
   if (!account) throw new ApiError("No Instagram account connected", 404);
   return { username: account.username, instagram: await createInstagramContext(account) };
 }
 
 /** Meta's own reason is what makes a failure fixable; its message never holds the token. */
-function metaFailure(error: unknown): never {
+export function metaFailure(error: unknown): never {
   if (error instanceof MetaApiError) throw new ApiError(`Instagram: ${error.message}`, 502);
   throw error;
 }

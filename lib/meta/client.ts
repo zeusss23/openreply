@@ -889,6 +889,107 @@ export async function getPublicAccount(
   return data.business_discovery;
 }
 
+export interface InstagramAudio {
+  audio_id: string;
+  title?: string;
+  display_artist?: string | null;
+  ig_username?: string | null;
+  duration_in_ms?: number;
+  /** Temporary preview file; expires after about 1.5 days. */
+  download_url?: string | null;
+}
+
+/**
+ * Songs or original sounds that Instagram allows apps to attach to a reel.
+ * Without a search it returns what is trending. Served by graph.facebook.com
+ * only, like the three publishing calls below (Unified login).
+ */
+export async function getInstagramAudio(
+  auth: MetaAuth,
+  igUserId: string,
+  type: "music" | "original_sound",
+  search?: string
+): Promise<InstagramAudio[]> {
+  const url = new URL(`${facebookGraphBase()}/ig_audio`);
+  url.searchParams.set("audio_type", type);
+  url.searchParams.set("user_id", igUserId);
+  if (search) url.searchParams.set("search_query", search);
+  url.searchParams.set("access_token", tokenOf(auth));
+  const data = await handleResponse<{ data: InstagramAudio[] }>(
+    await fetch(url.toString())
+  );
+  return data.data;
+}
+
+export interface ReelDraft {
+  videoUrl: string;
+  caption: string;
+  audioId?: string;
+  /** Shown only to non-followers until it is shared to everyone by hand. */
+  trial: boolean;
+  aiGenerated: boolean;
+}
+
+async function postToInstagram<T>(auth: MetaAuth, path: string, body: object) {
+  return handleResponse<T>(
+    await fetch(`${facebookGraphBase()}/${path}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${tokenOf(auth)}`,
+      },
+      body: JSON.stringify(body),
+    })
+  );
+}
+
+/** Uploads a reel without publishing it. Returns the container to publish. */
+export async function createReelContainer(
+  auth: MetaAuth,
+  igUserId: string,
+  reel: ReelDraft
+): Promise<string> {
+  const { id } = await postToInstagram<{ id: string }>(
+    auth,
+    `${igUserId}/media`,
+    {
+      media_type: "REELS",
+      video_url: reel.videoUrl,
+      caption: reel.caption,
+      ...(reel.audioId
+        ? { audio_configuration: { audio_id: reel.audioId, audio_volume: 100 } }
+        : {}),
+      ...(reel.trial ? { trial_params: { graduation_strategy: "MANUAL" } } : {}),
+      ...(reel.aiGenerated ? { is_ai_generated: true } : {}),
+    }
+  );
+  return id;
+}
+
+export async function getReelContainer(
+  auth: MetaAuth,
+  containerId: string
+): Promise<{ status_code: string; status?: string }> {
+  const url = new URL(`${facebookGraphBase()}/${containerId}`);
+  url.searchParams.set("fields", "status_code,status");
+  url.searchParams.set("access_token", tokenOf(auth));
+  return handleResponse(await fetch(url.toString()));
+}
+
+/** Makes a prepared reel public. Returns the new post's ID. */
+export async function publishReelContainer(
+  auth: MetaAuth,
+  igUserId: string,
+  containerId: string
+): Promise<string> {
+  const { id } = await postToInstagram<{ id: string }>(
+    auth,
+    `${igUserId}/media_publish`,
+    { creation_id: containerId }
+  );
+  return id;
+}
+
 /** One day of net follower change, as reported by account insights. */
 export interface FollowerCountPoint {
   /** ISO date (YYYY-MM-DD) the change is attributed to. */

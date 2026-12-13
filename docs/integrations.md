@@ -1,4 +1,7 @@
-# Read-only API and MCP
+# API and MCP
+
+Keys are read-only unless **Let this key post reels to Instagram** is ticked when
+creating them (scope `reels:publish`). MCP has no publishing tools.
 
 Workspace owners and admins can create keys at **API & MCP** (`/integrations`).
 The UI offers 30, 60 or 90 days (default: 30). The API accepts whole days from
@@ -42,6 +45,11 @@ Tools (all read-only; scope `campaigns:read`):
 - `get_campaign_stats` with `{ "id": "..." }`: aggregate send outcomes and raw
   link requests. These are **not** unique recipients or CRM conversions.
 
+- `get_post_stats`: views, reach, saves, shares, watch time and skip rate of the
+  100 latest posts of the connected account.
+- `get_competitor_posts` with `{ "username": "..." }`: public numbers of another
+  business or creator account (Unified login only).
+
 Example safe verification: ask your client to list campaigns, then read one
 campaign's destination URLs without changing anything. There are no mutation,
 activation, publish, account-token or messaging tools in this contribution.
@@ -54,6 +62,15 @@ Use the same Bearer header:
 GET /api/v1/campaigns
 GET /api/v1/campaigns?id=<campaign-id>
 GET /api/v1/campaigns?id=<campaign-id>&stats=1
+```
+
+Reels (Unified login with `instagram_content_publish`):
+
+```text
+GET  /api/v1/audio?q=<search>      trending songs without q; type=original_sound
+POST /api/v1/reels                 multipart: video, caption, trial, aiGenerated, audioId
+GET  /api/v1/reels?id=<reel-id>    FINISHED means ready to publish
+POST /api/v1/reels/publish         { "id": "<reel-id>" } makes it public
 ```
 
 Responses use `{ "data": ... }`. Lists are capped at 100; pagination is not yet

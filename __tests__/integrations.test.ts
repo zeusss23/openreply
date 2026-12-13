@@ -18,6 +18,10 @@ import { callTool, listTools } from "../lib/integrations/mcp";
 import { GET as listKeys, POST as createKey, DELETE as revokeKey } from "../app/api/integrations/keys/route";
 import { POST as mcp } from "../app/api/mcp/route";
 import { GET as rest } from "../app/api/v1/campaigns/route";
+import { GET as audio } from "../app/api/v1/audio/route";
+import { POST as uploadReel } from "../app/api/v1/reels/route";
+import { POST as postReel } from "../app/api/v1/reels/publish/route";
+import { GET as waitingVideo } from "../app/api/v1/reels/video/[name]/route";
 
 const token = `orp_${"a".repeat(43)}`;
 const key = { id: "key", workspaceId: "workspace", scopes: ["campaigns:read"], expiresAt: new Date("2099-01-01"), revokedAt: null };
@@ -181,6 +185,57 @@ describe("Instagram stats", () => {
   it("passes on Meta's reason without the token", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => denied()));
     await expect(callTool(context, "get_competitor_posts", { username: "rival" })).rejects.toMatchObject({ status: 502, message: expect.not.stringContaining("meta-token") });
+  });
+});
+
+describe("posting reels", () => {
+  const poster = { ...key, scopes: ["campaigns:read", "reels:publish"] };
+  const json = (body: unknown) => new Response(JSON.stringify(body));
+  const upload = (extra: Record<string, string> = {}) => {
+    const form = new FormData();
+    for (const [name, value] of Object.entries({ caption: "hello", trial: "true", aiGenerated: "false", audioId: "42", ...extra })) form.set(name, value);
+    form.set("video", new File(["movie"], "a.mp4", { type: "video/mp4" }));
+    return new Request("https://example.test/api/v1/reels", { method: "POST", headers: { authorization: headers.authorization, "content-length": "500" }, body: form });
+  };
+  const publish = (id: string) => postReel(new Request("https://example.test/api/v1/reels/publish", { method: "POST", headers, body: JSON.stringify({ id }) }));
+  beforeEach(() => state.account.mockResolvedValue({ provider: "META", metaLogin: "UNIFIED", instagramId: "17", username: "nora", accessToken: "x" }));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("refuses to upload or publish with a read-only key", async () => {
+    const fetch = vi.fn(); vi.stubGlobal("fetch", fetch);
+    expect((await uploadReel(upload())).status).toBe(403);
+    expect((await publish("9")).status).toBe(403);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+  it("prepares a reel with its song as a trial, without publishing it", async () => {
+    state.keys.findUnique.mockResolvedValue(poster);
+    const fetch = vi.fn(async (_url: string, _init: RequestInit) => json({ id: "9" })); vi.stubGlobal("fetch", fetch);
+    expect(await (await uploadReel(upload())).json()).toEqual({ data: { id: "9" } });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const [url, init] = fetch.mock.calls[0];
+    expect(url).toMatch(/graph\.facebook\.com\/v[\d.]+\/17\/media$/);
+    const sent = JSON.parse(init.body as string);
+    expect(sent).toMatchObject({ media_type: "REELS", caption: "hello", audio_configuration: { audio_id: "42" }, trial_params: { graduation_strategy: "MANUAL" } });
+    expect(sent.is_ai_generated).toBeUndefined();
+    const name = sent.video_url.split("/").at(-1);
+    const served = await waitingVideo(new Request(sent.video_url), { params: Promise.resolve({ name }) });
+    expect(await served.text()).toBe("movie");
+    expect((await waitingVideo(new Request(sent.video_url), { params: Promise.resolve({ name: "../../etc/passwd" }) })).status).toBe(404);
+  });
+  it("publishes only the reel it was given, and rejects bad details", async () => {
+    state.keys.findUnique.mockResolvedValue(poster);
+    const fetch = vi.fn(async (_url: string, _init: RequestInit) => json({ id: "77" })); vi.stubGlobal("fetch", fetch);
+    expect((await uploadReel(upload({ audioId: "x" }))).status).toBe(400);
+    expect((await publish("../me")).status).toBe(400);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(await (await publish("9")).json()).toEqual({ data: { postId: "77" } });
+    expect(fetch.mock.calls[0][0]).toMatch(/\/17\/media_publish$/);
+    expect(JSON.parse(fetch.mock.calls[0][1].body as string)).toEqual({ creation_id: "9" });
+  });
+  it("lists trending songs when there is no search", async () => {
+    const fetch = vi.fn(async (_url: string) => json({ data: [{ audio_id: "42", title: "Song", display_artist: "Band" }] })); vi.stubGlobal("fetch", fetch);
+    expect(await (await audio(new Request("https://example.test/api/v1/audio", { headers }))).json()).toMatchObject({ data: [{ id: "42", artist: "Band" }] });
+    expect(new URL(fetch.mock.calls[0][0]).searchParams.has("search_query")).toBe(false);
   });
 });
 
