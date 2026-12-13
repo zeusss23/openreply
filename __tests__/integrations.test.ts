@@ -1,10 +1,12 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
   keys: { findUnique: vi.fn(), update: vi.fn(), create: vi.fn(), findMany: vi.fn(), updateMany: vi.fn() },
   campaigns: { findFirst: vi.fn(), findMany: vi.fn() },
-  context: vi.fn(), eval: vi.fn(),
+  context: vi.fn(), eval: vi.fn(), account: vi.fn(),
 }));
+vi.mock("@/lib/instagram-accounts", () => ({ getWorkspaceInstagramAccount: state.account }));
+vi.mock("@/lib/meta/oauth", () => ({ decryptToken: () => "meta-token" }));
 vi.mock("@/lib/db/client", () => ({ prisma: { serviceKey: state.keys, automation: state.campaigns } }));
 vi.mock("@/lib/workspace-access", () => ({ getCurrentWorkspaceContext: state.context, canManageWorkspace: (role: string) => ["OWNER", "ADMIN"].includes(role) }));
 vi.mock("ioredis", () => ({ default: class { status = "ready"; eval = state.eval; listenerCount() { return 1; } } }));
@@ -114,7 +116,7 @@ describe("key management", () => {
 describe("read-only MCP and REST", () => {
   it("advertises only scoped read-only tools", async () => {
     expect(listTools({ ...context, scopes: [] })).toEqual([]);
-    expect(listTools(context).map(tool => tool.name)).toEqual(["list_campaigns", "get_campaign", "get_campaign_stats"]);
+    expect(listTools(context).map(tool => tool.name)).toEqual(["list_campaigns", "get_campaign", "get_campaign_stats", "get_post_stats", "get_competitor_posts"]);
     expect(listTools(context).every(tool => tool.annotations.readOnlyHint)).toBe(true);
     await expect(callTool(context, "create_draft", {})).rejects.toMatchObject({ status: 404 });
     await expect(callTool({ ...context, scopes: [] }, "get_campaign", { id: "test" })).rejects.toMatchObject({ status: 403 });
@@ -146,6 +148,39 @@ describe("read-only MCP and REST", () => {
     await expect(getCampaign(context, "foreign")).rejects.toMatchObject({ status: 404 });
     state.campaigns.findFirst.mockResolvedValue({ id: "empty", trackedLinks: [] });
     expect(await getCampaign(context, "empty")).toMatchObject({ trackedDestinationUrl: null, secondaryDestinationUrl: null, trackedLinks: [] });
+  });
+});
+
+describe("Instagram stats", () => {
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+  const denied = () => json({ error: { message: "Unsupported metric", code: 100 } }, 400);
+  beforeEach(() => state.account.mockResolvedValue({ provider: "META", metaLogin: "UNIFIED", instagramId: "17", username: "nora", accessToken: "x" }));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("keeps the other numbers when one metric is refused", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: string) => {
+      const url = new URL(input);
+      const metric = url.searchParams.get("metric");
+      if (url.pathname.endsWith("/media")) return json({ data: [{ id: "1", media_type: "VIDEO", media_product_type: "REELS", timestamp: "t", like_count: 2, comments_count: 0 }] });
+      if (metric === "reels_skip_rate") return denied();
+      if (metric) return json({ data: metric.split(",").map(name => ({ name, values: [{ value: 7 }] })) });
+      return json({ id: "17", username: "nora", followers_count: 9 });
+    }));
+    expect(await callTool(context, "get_post_stats", {})).toMatchObject({
+      followers: 9, posts: [{ id: "1", views: 7, saves: 7, likes: 2, comments: 0, avgWatchMs: 7, skipRate: null }],
+    });
+    expect(state.account).toHaveBeenCalledWith("workspace");
+  });
+  it("reads a public account and refuses anything but a plain username", async () => {
+    const fetch = vi.fn(async () => json({ business_discovery: { username: "rival", followers_count: 5, media: { data: [{ id: "2", media_type: "VIDEO", timestamp: "t", view_count: 40 }] } } }));
+    vi.stubGlobal("fetch", fetch);
+    expect(await callTool(context, "get_competitor_posts", { username: "rival" })).toMatchObject({ followers: 5, posts: [{ views: 40, likes: null }] });
+    await expect(callTool(context, "get_competitor_posts", { username: "a){id}" })).rejects.toMatchObject({ status: 400 });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+  it("passes on Meta's reason without the token", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => denied()));
+    await expect(callTool(context, "get_competitor_posts", { username: "rival" })).rejects.toMatchObject({ status: 502, message: expect.not.stringContaining("meta-token") });
   });
 });
 

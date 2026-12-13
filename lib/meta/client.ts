@@ -139,6 +139,8 @@ export interface InstagramMediaInsights {
   saved?: number;
   shares?: number;
   total_interactions?: number;
+  ig_reels_avg_watch_time?: number;
+  reels_skip_rate?: number;
 }
 
 interface TokenResponse {
@@ -847,6 +849,44 @@ export async function getMediaInsights(
       entry.values?.[0]?.value ?? 0;
   }
   return result;
+}
+
+export interface PublicAccount {
+  username: string;
+  followers_count?: number;
+  media_count?: number;
+  media?: {
+    data: Array<
+      Omit<InstagramMedia, "like_count" | "comments_count"> & {
+        like_count?: number;
+        comments_count?: number;
+        view_count?: number;
+      }
+    >;
+  };
+}
+
+/**
+ * Public stats of another business or creator account (Business Discovery).
+ * Personal and age-gated accounts are not returned. Only graph.facebook.com
+ * serves it, so the account must be connected through Unified login.
+ * `username` goes into the field expression: callers must validate it.
+ */
+export async function getPublicAccount(
+  auth: MetaAuth,
+  username: string,
+  igUserId: string
+): Promise<PublicAccount> {
+  const url = new URL(`${facebookGraphBase()}/${igUserId}`);
+  url.searchParams.set(
+    "fields",
+    `business_discovery.username(${username}){username,followers_count,media_count,media.limit(50){id,caption,media_type,media_product_type,thumbnail_url,timestamp,permalink,like_count,comments_count,view_count}}`
+  );
+  url.searchParams.set("access_token", tokenOf(auth));
+  const data = await handleResponse<{ business_discovery: PublicAccount }>(
+    await fetch(url.toString())
+  );
+  return data.business_discovery;
 }
 
 /** One day of net follower change, as reported by account insights. */
