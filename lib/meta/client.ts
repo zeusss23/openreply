@@ -897,6 +897,8 @@ export interface InstagramAudio {
   duration_in_ms?: number;
   /** Temporary preview file; expires after about 1.5 days. */
   download_url?: string | null;
+  /** Instagram page that plays the song; often there when the file is not. */
+  on_platform_audio_preview_link?: string | null;
 }
 
 /**

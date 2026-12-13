@@ -27,7 +27,7 @@ export async function findAudio(context: ServiceContext, type: "music" | "origin
   const found = await getInstagramAudio(instagram, instagram.instagramId, type, search).catch(metaFailure);
   return found.map(a => ({
     id: a.audio_id, title: a.title ?? null, artist: a.display_artist ?? a.ig_username ?? null,
-    durationMs: a.duration_in_ms ?? null, previewUrl: a.download_url ?? null,
+    durationMs: a.duration_in_ms ?? null, previewUrl: a.download_url ?? null, listenUrl: a.on_platform_audio_preview_link ?? null,
   }));
 }
 

@@ -233,8 +233,8 @@ describe("posting reels", () => {
     expect(JSON.parse(fetch.mock.calls[0][1].body as string)).toEqual({ creation_id: "9" });
   });
   it("lists trending songs when there is no search", async () => {
-    const fetch = vi.fn(async (_url: string) => json({ audio: [{ audio_id: "42", title: "Song", display_artist: "Band" }] })); vi.stubGlobal("fetch", fetch);
-    expect(await (await audio(new Request("https://example.test/api/v1/audio", { headers }))).json()).toMatchObject({ data: [{ id: "42", artist: "Band" }] });
+    const fetch = vi.fn(async (_url: string) => json({ audio: [{ audio_id: "42", title: "Song", display_artist: "Band", on_platform_audio_preview_link: "https://www.instagram.com/x" }] })); vi.stubGlobal("fetch", fetch);
+    expect(await (await audio(new Request("https://example.test/api/v1/audio", { headers }))).json()).toMatchObject({ data: [{ id: "42", artist: "Band", previewUrl: null, listenUrl: "https://www.instagram.com/x" }] });
     expect(new URL(fetch.mock.calls[0][0]).searchParams.has("search_query")).toBe(false);
   });
 });
