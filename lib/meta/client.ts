@@ -915,10 +915,10 @@ export async function getInstagramAudio(
   url.searchParams.set("user_id", igUserId);
   if (search) url.searchParams.set("search_query", search);
   url.searchParams.set("access_token", tokenOf(auth));
-  const data = await handleResponse<{ data: InstagramAudio[] }>(
+  const data = await handleResponse<{ audio: InstagramAudio[] }>(
     await fetch(url.toString())
   );
-  return data.data;
+  return data.audio;
 }
 
 export interface ReelDraft {
