@@ -927,6 +927,8 @@ export interface ReelDraft {
   videoUrl: string;
   caption: string;
   audioId?: string;
+  /** The moment of the video used as its cover, in milliseconds. */
+  coverMs?: number;
   /** Shown only to non-followers until it is shared to everyone by hand. */
   trial: boolean;
   aiGenerated: boolean;
@@ -961,6 +963,7 @@ export async function createReelContainer(
       ...(reel.audioId
         ? { audio_configuration: { audio_id: reel.audioId, audio_volume: 100 } }
         : {}),
+      ...(reel.coverMs === undefined ? {} : { thumb_offset: reel.coverMs }),
       ...(reel.trial ? { trial_params: { graduation_strategy: "MANUAL" } } : {}),
       ...(reel.aiGenerated ? { is_ai_generated: true } : {}),
     }

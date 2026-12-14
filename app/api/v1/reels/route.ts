@@ -6,11 +6,12 @@ import { MAX_VIDEO_BYTES, prepareReel, reelStatus } from "@/lib/integrations/ree
 const fields = z.object({
   caption: z.string().min(1).max(2200),
   audioId: z.string().regex(/^\d{1,30}$/).optional(),
+  coverMs: z.string().regex(/^\d{1,7}$/).transform(Number).optional(),
   trial: z.enum(["true", "false"]),
   aiGenerated: z.enum(["true", "false"]),
 });
 
-/** Upload a reel (multipart: video, caption, trial, aiGenerated, audioId). Nothing is public until /publish. */
+/** Upload a reel (multipart: video, caption, trial, aiGenerated, audioId, coverMs). Nothing is public until /publish. */
 export async function POST(request: Request) {
   try {
     checkOrigin(request);
@@ -23,9 +24,9 @@ export async function POST(request: Request) {
     if (!(video instanceof File) || video.type !== "video/mp4") throw new ApiError("An MP4 video is required");
     const input = fields.safeParse(Object.fromEntries([...form].filter(([name]) => name !== "video")));
     if (!input.success) throw new ApiError("Invalid reel details");
-    const { caption, audioId, trial, aiGenerated } = input.data;
+    const { caption, audioId, coverMs, trial, aiGenerated } = input.data;
     const data = await prepareReel(context, new Uint8Array(await video.arrayBuffer()), {
-      caption, audioId, trial: trial === "true", aiGenerated: aiGenerated === "true",
+      caption, audioId, coverMs, trial: trial === "true", aiGenerated: aiGenerated === "true",
     });
     return Response.json({ data }, { status: 201, headers: { "Cache-Control": "no-store" } });
   } catch (error) { return apiError(error); }

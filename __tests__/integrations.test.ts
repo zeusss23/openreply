@@ -210,12 +210,12 @@ describe("posting reels", () => {
   it("prepares a reel with its song as a trial, without publishing it", async () => {
     state.keys.findUnique.mockResolvedValue(poster);
     const fetch = vi.fn(async (_url: string, _init: RequestInit) => json({ id: "9" })); vi.stubGlobal("fetch", fetch);
-    expect(await (await uploadReel(upload())).json()).toEqual({ data: { id: "9" } });
+    expect(await (await uploadReel(upload({ coverMs: "7600" }))).json()).toEqual({ data: { id: "9" } });
     expect(fetch).toHaveBeenCalledTimes(1);
     const [url, init] = fetch.mock.calls[0];
     expect(url).toMatch(/graph\.facebook\.com\/v[\d.]+\/17\/media$/);
     const sent = JSON.parse(init.body as string);
-    expect(sent).toMatchObject({ media_type: "REELS", caption: "hello", audio_configuration: { audio_id: "42" }, trial_params: { graduation_strategy: "MANUAL" } });
+    expect(sent).toMatchObject({ media_type: "REELS", caption: "hello", thumb_offset: 7600, audio_configuration: { audio_id: "42" }, trial_params: { graduation_strategy: "MANUAL" } });
     expect(sent.is_ai_generated).toBeUndefined();
     const name = sent.video_url.split("/").at(-1);
     const served = await waitingVideo(new Request(sent.video_url), { params: Promise.resolve({ name }) });
@@ -226,6 +226,7 @@ describe("posting reels", () => {
     state.keys.findUnique.mockResolvedValue(poster);
     const fetch = vi.fn(async (_url: string, _init: RequestInit) => json({ id: "77" })); vi.stubGlobal("fetch", fetch);
     expect((await uploadReel(upload({ audioId: "x" }))).status).toBe(400);
+    expect((await uploadReel(upload({ coverMs: "-5" }))).status).toBe(400);
     expect((await publish("../me")).status).toBe(400);
     expect(fetch).not.toHaveBeenCalled();
     expect(await (await publish("9")).json()).toEqual({ data: { postId: "77" } });
