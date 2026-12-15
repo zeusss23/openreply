@@ -60,6 +60,16 @@ describe("verifyWebhookSignature", () => {
 });
 
 describe("parseCommentEvents", () => {
+  it("keeps a comment whose commenter Instagram left out", () => {
+    const events = parseCommentEvents({
+      object: "instagram",
+      entry: [{ id: "page_123", time: 1, changes: [{ field: "comments",
+        value: { id: "comment_456", text: "Fresh", media: { id: "media_101" } } }] }],
+    });
+    expect(events).toHaveLength(1);
+    expect(events[0].commenterId).toBe("comment:comment_456");
+  });
+
   it("should parse a valid comment event", () => {
     const payload = {
       object: "instagram",

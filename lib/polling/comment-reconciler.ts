@@ -209,8 +209,10 @@ async function sweepCampaign({
     // Keep only comments that (a) aren't the account's own, (b) match the
     // keyword, and (c) have no reply from the account owner yet.
     const needsAction = comments.filter((c) => {
-      const authorId = c.from?.id;
-      if (!authorId || authorId === account.instagramId) return false;
+      // Instagram leaves out `from` for some commenters; the private reply only
+      // needs the comment id, so such comments are still answered.
+      if (c.from?.id === account.instagramId) return false;
+      if (!c.from && c.username && c.username === account.username) return false;
 
       const matched = automation.matchAnyWord
         ? true
@@ -276,8 +278,8 @@ async function sweepCampaign({
         accountConnectionId: account.id,
         commentId: c.id,
         commentText: c.text ?? "",
-        commenterId: c.from!.id,
-        commenterName: c.from?.username,
+        commenterId: c.from?.id ?? `comment:${c.id}`,
+        commenterName: c.from?.username ?? c.username,
         mediaId,
         // When the sweep is looking at an ad, the campaign is bound to the post
         // the ad was made from: without this the worker matches nothing and

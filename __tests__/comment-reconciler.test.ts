@@ -135,4 +135,17 @@ describe("comment polling does not recreate unsafe sends", () => {
         expect(data.commentId).toBe("new");
     },
   );
+
+  it("answers a matching comment that came back without a commenter", async () => {
+    mockPrisma.dmLog.findMany.mockResolvedValue([]);
+    readComments.mockResolvedValue([
+      { id: "anon", text: "ai", timestamp: new Date().toISOString() },
+    ]);
+    await reconcileComments();
+    expect(queueAdd).toHaveBeenCalledTimes(1);
+    expect(queueAdd.mock.calls[0][1]).toMatchObject({
+      commentId: "anon",
+      commenterId: "comment:anon",
+    });
+  });
 });

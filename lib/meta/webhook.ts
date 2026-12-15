@@ -133,7 +133,9 @@ export function parseCommentEvents(payload: WebhookPayload): WebhookCommentEvent
         value?.media?.original_media_id === mediaId
           ? undefined
           : value?.media?.original_media_id;
-      const commenterId = value?.from?.id;
+      // Instagram leaves out `from` for some commenters. The private reply goes
+      // to the comment id, so stand in a per-comment id rather than drop it.
+      const commenterId = value?.from?.id ?? (commentId ? `comment:${commentId}` : undefined);
 
       if (!entry.id || !commentId || !mediaId || !commenterId) {
         continue;

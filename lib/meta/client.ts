@@ -110,6 +110,9 @@ export interface InstagramComment {
     id: string;
     username?: string;
   };
+  // Top-level username: Instagram sometimes returns this while leaving out
+  // `from` (seen on new accounts with no profile photo).
+  username?: string;
   timestamp: string;
   // Present when the comments query asks for replies{from}. Used to tell whether
   // the account owner has already replied to this comment.
@@ -545,7 +548,7 @@ export async function getRecentMediaComments(
   const results: InstagramComment[] = [];
 
   const first = new URL(`${instagramGraphBase(auth)}/${mediaId}/comments`);
-  first.searchParams.set("fields", "id,text,timestamp,from,replies{from}");
+  first.searchParams.set("fields", "id,text,timestamp,from,username,replies{from}");
   first.searchParams.set("order", "reverse_chronological");
   first.searchParams.set("limit", "50");
   first.searchParams.set("access_token", accessToken);
