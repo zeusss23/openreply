@@ -224,5 +224,29 @@ export function matchKeywords(
     }
   }
 
+  // People comment the word alone and typo it ("Freash", "flowers"). In a short
+  // comment, a word one letter off a keyword of 5+ letters still counts. The
+  // first letter must match ("apreco" is a word, not a typo of "preco"); short
+  // keywords and long comments stay exact so "pink" never triggers "link".
+  const words = cleanedText.split(" ");
+  if (wholeWordMatch && words.length <= 3) {
+    for (const keyword of keywords) {
+      const k = foldDiacritics(stripSpecialCharacters(normalizeArabicScript(keyword))).toLowerCase();
+      if (k.length < 5 || k.includes(" ") || isNumericLikeKeyword(k)) continue;
+      if (words.some((w) => w[0] === k[0] && oneEditApart(w, k))) return { matched: true, matchedKeyword: keyword };
+    }
+  }
+
   return { matched: false, matchedKeyword: null };
+}
+
+/** True when a and b differ by exactly one added, missing, changed or swapped-neighbour letter. */
+function oneEditApart(a: string, b: string): boolean {
+  if (a === b || Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  if (a.length === b.length) {
+    return a.slice(i + 1) === b.slice(i + 1) || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2));
+  }
+  return a.length > b.length ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1);
 }

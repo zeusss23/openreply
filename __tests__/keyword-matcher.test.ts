@@ -185,6 +185,22 @@ describe("matchKeywords — numeric keyword / letter-O homoglyph", () => {
   });
 });
 
+describe("matchKeywords — one-letter typos in short comments", () => {
+  it("matches a keyword typed one letter off", () => {
+    expect(matchKeywords("Freash", ["FRESH"], true).matchedKeyword).toBe("FRESH");
+    expect(matchKeywords("frsh", ["FRESH"], true).matched).toBe(true);
+    expect(matchKeywords("frehs 🤍", ["FRESH"], true).matched).toBe(true);
+    expect(matchKeywords("flowers please", ["FLOWER"], true).matched).toBe(true);
+  });
+
+  it("stays exact for long comments, short keywords and partial mode", () => {
+    expect(matchKeywords("the lower shelf of my old bookcase broke", ["FLOWER"], true).matched).toBe(false);
+    expect(matchKeywords("pink", ["link"], true).matched).toBe(false);
+    expect(matchKeywords("Freash", ["FRESH"], false).matched).toBe(false);
+    expect(matchKeywords("frozen", ["FRESH"], true).matched).toBe(false);
+  });
+});
+
 describe("matchKeywords — edge cases", () => {
   it("should return false for empty comment text", () => {
     const result = matchKeywords("", ["link"], true);
